@@ -1,35 +1,24 @@
 # OS
 .DS_Store
 Thumbs.db
+*:Zone.Identifier
 
-# IDE
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-.idea/
-.history/
-
-#Environment
+# Environment
 .env
 .env.*
 !.env.example
-.envrc
-
-# Logs
-logs/
-*.log
 
 # .NET
-**/bin/
-**/obj/
-*.lscache
+bin/
+obj/
 
-# Node / Angular
-**/node_modules/
-**/dist/
-**/.angular/
-**/out-tsc/
-**/coverage/
-**/__screenshots__/
+# Node
+node_modules/
+dist/
+.angular/
+
+# Python
+__pycache__/
+
+# Runtime
+logs/
