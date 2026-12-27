@@ -1,19 +1,32 @@
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+# Base
+FROM python:3.14-slim AS base
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
+# Build
+FROM base AS build
+COPY --from=uv /uv /bin/
+WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_NO_SYNC=1
+    UV_PYTHON_DOWNLOADS=never
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --locked --no-dev
 
+# Run
+FROM base
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends wget \
+    && rm -rf /var/lib/apt/lists/*
+RUN addgroup --system --gid 101 appgroup \
+    && adduser --system --uid 100 --ingroup appgroup appuser
 WORKDIR /app
-
-# Dependency layer: cached until the lockfile changes.
-COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
-
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+COPY --from=build /app/.venv .venv
 COPY main.py ./
-
-RUN useradd --create-home appuser && chown -R appuser /app
 USER appuser
-
 EXPOSE 8080
-CMD ["uv", "run", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
