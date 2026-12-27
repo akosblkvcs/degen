@@ -6,19 +6,21 @@ services:
     container_name: degen-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: degen
-      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - pg:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "degen"]
-      interval: 60s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    configs:
+      - source: role
+        target: /docker-entrypoint-initdb.d/role.sql
+
+configs:
+  role:
+    content: |
+      CREATE ROLE degen LOGIN PASSWORD 'degen';
+      CREATE DATABASE degen OWNER degen;
+      REVOKE ALL ON DATABASE degen FROM PUBLIC;
 
 volumes:
   pg:

@@ -1,5 +1,10 @@
-node_modules/
-dist/
-.angular/
-out-tsc/
-Dockerfile
+*
+!angular.json
+!nginx.conf
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!public/
+!src/
+!tsconfig.app.json
+!tsconfig.json

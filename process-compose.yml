@@ -10,45 +10,50 @@ log_configuration:
 
 processes:
   postgres:
-    disabled: false
     command: docker compose up postgres
-    ready_log_line: "database system is ready to accept connections"
+    readiness_probe:
+      exec:
+        command: docker compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres
+      initial_delay_seconds: 2
+      period_seconds: 5
+      failure_threshold: 60
     log_location: ./logs/postgres.log
+    availability:
+      exit_on_end: true
     shutdown:
-      command: docker compose down postgres -t 30
+      command: docker compose down postgres -t 5
+      timeout_seconds: 10
 
   api:
-    disabled: false
-    working_dir: ./api
-    command: dotnet watch --project src/Degen.Api
+    command: make api
     ready_log_line: "Now listening on"
     log_location: ./logs/api.log
-    shutdown:
-      signal: 2
-      timeout_seconds: 15
-    availability:
-      restart: on_failure
-      max_restarts: 3
     depends_on:
       postgres:
-        condition: process_log_ready
+        condition: process_healthy
+    availability:
+      exit_on_end: true
+    shutdown:
+      signal: 2 # dotnet watch ignores SIGTERM
+      timeout_seconds: 10
 
   marketdata:
-    disabled: false
-    working_dir: ./marketdata
-    command: uv run uvicorn main:app --host 127.0.0.1 --port 5030 --reload
+    command: make marketdata
     ready_log_line: "Application startup complete"
     log_location: ./logs/marketdata.log
     availability:
-      restart: on_failure
-      max_restarts: 3
+      exit_on_end: true
+    shutdown:
+      timeout_seconds: 10
 
   web:
-    disabled: false
-    working_dir: ./web
-    command: pnpm start
+    command: make web
     ready_log_line: "Local:"
     log_location: ./logs/web.log
     depends_on:
       api:
         condition: process_log_ready
+    availability:
+      exit_on_end: true
+    shutdown:
+      timeout_seconds: 10
