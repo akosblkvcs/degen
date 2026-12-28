@@ -27,7 +27,7 @@ fmt:
 
 # Install the locked dependencies
 install:
-	cd api && dotnet tool restore && dotnet restore
+	cd api && dotnet tool restore && dotnet restore --locked-mode
 	cd marketdata && uv sync --locked
 	cd web && pnpm install --frozen-lockfile
 
