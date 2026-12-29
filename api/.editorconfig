@@ -1,0 +1,15 @@
+# EF Core writes the migrations
+[src/Degen.Infrastructure/Migrations/*.cs]
+generated_code = true
+
+# Each handler lists its results as sealed records nested in a closed base record
+[src/Degen.Application/Instruments/*Handler.cs]
+dotnet_diagnostic.CA1034.severity = none
+
+# System.Text.Json creates the response records
+[src/Degen.Infrastructure/MarketData/MarketDataApiPriceProvider.cs]
+dotnet_diagnostic.CA1812.severity = none
+
+# ASP.NET Core creates the filter for each endpoint that asks for it
+[src/Degen.Api/Filters/ValidationFilter.cs]
+dotnet_diagnostic.CA1812.severity = none

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Degen.Application.Common;
 using Degen.Application.MarketData;
 using Degen.Domain.Instruments;
@@ -28,7 +29,7 @@ public abstract record AddInstrumentResult
     public sealed record UnknownSymbol(string Symbol) : AddInstrumentResult;
 }
 
-public class AddInstrumentHandler(
+public partial class AddInstrumentHandler(
     IAppDbContext db,
     ICandleStore candleStore,
     IPriceProvider priceProvider,
@@ -40,17 +41,19 @@ public class AddInstrumentHandler(
         CancellationToken cancellationToken
     )
     {
+        ArgumentNullException.ThrowIfNull(command);
+
         // Symbols are stored uppercase. Validation already guaranteed non-empty fields.
         var symbol = command.Symbol!.Trim().ToUpperInvariant();
 
         // Cheap pre-check, so an obvious duplicate never costs a provider call.
-        if (await SymbolExistsAsync(symbol, cancellationToken))
+        if (await SymbolExistsAsync(symbol, cancellationToken).ConfigureAwait(false))
             return new AddInstrumentResult.Duplicate(symbol);
 
         // No candles means the provider does not know this symbol: reject before
         // anything is written. Fetched outside the transaction on purpose, so a
         // slow HTTP call never holds one open.
-        var candles = await FetchBackfillAsync(symbol, cancellationToken);
+        var candles = await FetchBackfillAsync(symbol, cancellationToken).ConfigureAwait(false);
         if (candles.Count == 0)
             return new AddInstrumentResult.UnknownSymbol(symbol);
 
@@ -58,7 +61,10 @@ public class AddInstrumentHandler(
 
         // Instrument row and 5 years of candles land together or not at all.
         // False means a concurrent request claimed the symbol first.
-        if (!await SaveWithCandlesAsync(instrument, candles, cancellationToken))
+        if (
+            !await SaveWithCandlesAsync(instrument, candles, cancellationToken)
+                .ConfigureAwait(false)
+        )
             return new AddInstrumentResult.Duplicate(symbol);
 
         return new AddInstrumentResult.Success(
@@ -72,10 +78,8 @@ public class AddInstrumentHandler(
         );
     }
 
-    private Task<bool> SymbolExistsAsync(
-        string symbol,
-        CancellationToken cancellationToken
-    ) => db.Instruments.AnyAsync(i => i.Symbol == symbol, cancellationToken);
+    private Task<bool> SymbolExistsAsync(string symbol, CancellationToken cancellationToken) =>
+        db.Instruments.AnyAsync(i => i.Symbol == symbol, cancellationToken);
 
     private Task<IReadOnlyList<PriceCandle>> FetchBackfillAsync(
         string symbol,
@@ -88,10 +92,12 @@ public class AddInstrumentHandler(
             cancellationToken
         );
 
-    private static Instrument BuildInstrument(
-        AddInstrumentCommand command,
-        string symbol
-    ) =>
+    [SuppressMessage(
+        "Globalization",
+        "CA1308",
+        Justification = "Asset types are stored in lower case, as the web app lists them"
+    )]
+    private static Instrument BuildInstrument(AddInstrumentCommand command, string symbol) =>
         new()
         {
             Id = Guid.CreateVersion7(),
@@ -108,32 +114,33 @@ public class AddInstrumentHandler(
         CancellationToken cancellationToken
     )
     {
-        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
-
-        db.Instruments.Add(instrument);
-        try
+        var transaction = await db.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
         {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (UniqueConstraintException)
-        {
-            return false;
-        }
+            db.Instruments.Add(instrument);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (UniqueConstraintException)
+            {
+                return false;
+            }
 
-        await candleStore.SaveAsync(
-            instrument.Id,
-            Interval.Daily,
-            candles,
-            cancellationToken
-        );
-        await transaction.CommitAsync(cancellationToken);
+            await candleStore
+                .SaveAsync(instrument.Id, Interval.Daily, candles, cancellationToken)
+                .ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        logger.LogInformation(
-            "Backfilled {Count} daily candles for {Symbol}",
-            candles.Count,
-            instrument.Symbol
-        );
+            LogBackfilled(logger, candles.Count, instrument.Symbol);
+        }
 
         return true;
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Backfilled {Count} daily candles for {Symbol}"
+    )]
+    private static partial void LogBackfilled(ILogger logger, int count, string symbol);
 }

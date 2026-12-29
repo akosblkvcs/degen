@@ -21,10 +21,7 @@ namespace Degen.Infrastructure.Migrations
                         maxLength: 8,
                         nullable: false
                     ),
-                    ts = table.Column<DateTime>(
-                        type: "timestamp with time zone",
-                        nullable: false
-                    ),
+                    ts = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     open = table.Column<decimal>(
                         type: "numeric(18,6)",
                         precision: 18,

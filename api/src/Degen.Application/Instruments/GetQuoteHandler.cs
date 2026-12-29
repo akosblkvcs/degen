@@ -32,17 +32,17 @@ public class GetQuoteHandler(IAppDbContext db, IPriceProvider priceProvider)
         // The id only exists to find the symbol; quotes are never stored.
         var instrument = await db
             .Instruments.AsNoTracking()
-            .FirstOrDefaultAsync(i => i.Id == instrumentId, cancellationToken);
+            .FirstOrDefaultAsync(i => i.Id == instrumentId, cancellationToken)
+            .ConfigureAwait(false);
 
         if (instrument is null)
             return new GetQuoteResult.InstrumentNotFound();
 
         // A tracked instrument the provider has no price for is a different
         // failure from an instrument we never heard of.
-        var quote = await priceProvider.GetQuoteAsync(
-            instrument.Symbol,
-            cancellationToken
-        );
+        var quote = await priceProvider
+            .GetQuoteAsync(instrument.Symbol, cancellationToken)
+            .ConfigureAwait(false);
 
         if (quote is null)
             return new GetQuoteResult.QuoteUnavailable(instrument.Symbol);

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Degen.Application.MarketData;
 using Degen.Domain.MarketData;
 using Degen.Infrastructure.Persistence;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Degen.Infrastructure.MarketData;
 
-public sealed class DailyCandleRefreshJob(
+public sealed partial class DailyCandleRefreshJob(
     IServiceScopeFactory scopeFactory,
     ILogger<DailyCandleRefreshJob> logger
 ) : BackgroundService
@@ -20,24 +21,24 @@ public sealed class DailyCandleRefreshJob(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Catch-up pass on startup, then aligned daily runs.
-        await RefreshAllAsync(stoppingToken);
+        await RefreshAllAsync(stoppingToken).ConfigureAwait(false);
 
         while (!stoppingToken.IsCancellationRequested)
         {
             var delay = DelayUntilNextRun(DateTime.UtcNow, 22);
 
-            logger.LogInformation("Next candle refresh in {Delay:hh\\:mm\\:ss}", delay);
+            LogNextRun(logger, delay);
 
             try
             {
-                await Task.Delay(delay, stoppingToken);
+                await Task.Delay(delay, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
 
-            await RefreshAllAsync(stoppingToken);
+            await RefreshAllAsync(stoppingToken).ConfigureAwait(false);
         }
     }
 
@@ -53,62 +54,58 @@ public sealed class DailyCandleRefreshJob(
         return next - utcNow;
     }
 
+    [SuppressMessage(
+        "Design",
+        "CA1031",
+        Justification = "An exception that escapes a background service stops the whole host"
+    )]
     private async Task RefreshAllAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var priceProvider =
-                scope.ServiceProvider.GetRequiredService<IPriceProvider>();
-            var candleStore = scope.ServiceProvider.GetRequiredService<ICandleStore>();
-
-            var instruments = await db
-                .Instruments.AsNoTracking()
-                .ToListAsync(cancellationToken);
-
-            var stored = 0;
-            var failed = 0;
-            foreach (var instrument in instruments)
+            var scope = scopeFactory.CreateAsyncScope();
+            await using (scope.ConfigureAwait(false))
             {
-                try
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var priceProvider = scope.ServiceProvider.GetRequiredService<IPriceProvider>();
+                var candleStore = scope.ServiceProvider.GetRequiredService<ICandleStore>();
+
+                var instruments = await db
+                    .Instruments.AsNoTracking()
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+
+                var stored = 0;
+                var failed = 0;
+                foreach (var instrument in instruments)
                 {
-                    var candles = await priceProvider.GetCandlesAsync(
-                        instrument.Symbol,
-                        Interval.Daily,
-                        DateOnly.FromDateTime(
-                            DateTime.UtcNow.AddDays(-RefreshWindowDays)
-                        ),
-                        cancellationToken
-                    );
+                    try
+                    {
+                        var candles = await priceProvider
+                            .GetCandlesAsync(
+                                instrument.Symbol,
+                                Interval.Daily,
+                                DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-RefreshWindowDays)),
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false);
 
-                    await candleStore.SaveAsync(
-                        instrument.Id,
-                        Interval.Daily,
-                        candles,
-                        cancellationToken
-                    );
+                        await candleStore
+                            .SaveAsync(instrument.Id, Interval.Daily, candles, cancellationToken)
+                            .ConfigureAwait(false);
 
-                    stored += candles.Count;
+                        stored += candles.Count;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        failed++;
+
+                        LogInstrumentFailed(logger, ex, instrument.Symbol);
+                    }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    failed++;
 
-                    logger.LogWarning(
-                        ex,
-                        "Candle refresh failed for {Symbol}",
-                        instrument.Symbol
-                    );
-                }
+                LogRefreshed(logger, stored, instruments.Count, failed);
             }
-
-            logger.LogInformation(
-                "Candle refresh stored {Stored} candles across {Count} instruments ({Failed} failed)",
-                stored,
-                instruments.Count,
-                failed
-            );
         }
         catch (OperationCanceledException)
         {
@@ -116,8 +113,29 @@ public sealed class DailyCandleRefreshJob(
         }
         catch (Exception ex)
         {
-            // Never let an unhandled exception escape: by default that stops the whole host.
-            logger.LogError(ex, "Candle refresh run failed");
+            LogRunFailed(logger, ex);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Next candle refresh in {Delay:hh\\:mm\\:ss}"
+    )]
+    private static partial void LogNextRun(ILogger logger, TimeSpan delay);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Candle refresh failed for {Symbol}")]
+    private static partial void LogInstrumentFailed(
+        ILogger logger,
+        Exception exception,
+        string symbol
+    );
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Candle refresh stored {Stored} candles across {Count} instruments ({Failed} failed)"
+    )]
+    private static partial void LogRefreshed(ILogger logger, int stored, int count, int failed);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Candle refresh run failed")]
+    private static partial void LogRunFailed(ILogger logger, Exception exception);
 }

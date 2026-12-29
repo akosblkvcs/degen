@@ -20,8 +20,5 @@ public interface IPriceProvider
         CancellationToken cancellationToken = default
     );
 
-    Task<PriceQuote?> GetQuoteAsync(
-        string symbol,
-        CancellationToken cancellationToken = default
-    );
+    Task<PriceQuote?> GetQuoteAsync(string symbol, CancellationToken cancellationToken = default);
 }

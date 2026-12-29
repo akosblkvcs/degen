@@ -7,6 +7,7 @@ COPY src/Degen.Application/Degen.Application.csproj src/Degen.Application/packag
 COPY src/Degen.Infrastructure/Degen.Infrastructure.csproj src/Degen.Infrastructure/packages.lock.json src/Degen.Infrastructure/
 COPY src/Degen.Api/Degen.Api.csproj src/Degen.Api/packages.lock.json src/Degen.Api/
 RUN dotnet restore --locked-mode Degen.slnx
+COPY .editorconfig ./
 COPY src src
 RUN dotnet publish src/Degen.Api --configuration Release --no-restore --output /app
 

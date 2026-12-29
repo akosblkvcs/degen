@@ -13,11 +13,7 @@ internal sealed record CandleDto(
     long Volume
 );
 
-internal sealed record CandlesResponseDto(
-    string Symbol,
-    string Interval,
-    List<CandleDto> Candles
-);
+internal sealed record CandlesResponseDto(string Symbol, string Interval, List<CandleDto> Candles);
 
 internal sealed record QuoteResponseDto(
     string Symbol,
@@ -36,11 +32,13 @@ public sealed class MarketDataApiPriceProvider(HttpClient http) : IPriceProvider
         CancellationToken cancellationToken = default
     )
     {
-        var uri =
+        var uri = new Uri(
             $"candles?symbol={Uri.EscapeDataString(symbol)}"
-            + $"&interval={Uri.EscapeDataString(interval)}&start={since:yyyy-MM-dd}";
+                + $"&interval={Uri.EscapeDataString(interval)}&start={since:yyyy-MM-dd}",
+            UriKind.Relative
+        );
 
-        using var response = await http.GetAsync(uri, cancellationToken);
+        using var response = await http.GetAsync(uri, cancellationToken).ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
@@ -49,9 +47,9 @@ public sealed class MarketDataApiPriceProvider(HttpClient http) : IPriceProvider
 
         response.EnsureSuccessStatusCode();
 
-        var payload = await response.Content.ReadFromJsonAsync<CandlesResponseDto>(
-            cancellationToken
-        );
+        var payload = await response
+            .Content.ReadFromJsonAsync<CandlesResponseDto>(cancellationToken)
+            .ConfigureAwait(false);
 
         return payload is null
             ? []
@@ -72,10 +70,9 @@ public sealed class MarketDataApiPriceProvider(HttpClient http) : IPriceProvider
         CancellationToken cancellationToken = default
     )
     {
-        using var response = await http.GetAsync(
-            $"quote?symbol={Uri.EscapeDataString(symbol)}",
-            cancellationToken
-        );
+        var uri = new Uri($"quote?symbol={Uri.EscapeDataString(symbol)}", UriKind.Relative);
+
+        using var response = await http.GetAsync(uri, cancellationToken).ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
@@ -84,9 +81,9 @@ public sealed class MarketDataApiPriceProvider(HttpClient http) : IPriceProvider
 
         response.EnsureSuccessStatusCode();
 
-        var payload = await response.Content.ReadFromJsonAsync<QuoteResponseDto>(
-            cancellationToken
-        );
+        var payload = await response
+            .Content.ReadFromJsonAsync<QuoteResponseDto>(cancellationToken)
+            .ConfigureAwait(false);
 
         return payload is null
             ? null
