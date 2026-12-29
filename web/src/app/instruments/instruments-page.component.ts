@@ -5,6 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { Instrument, Quote } from './instrument.model';
 import { InstrumentsService } from './instruments.service';
 
+/** The API's error body: ASP.NET Core problem details, with validation errors by field. */
+interface Problem {
+  detail?: string;
+  errors?: Record<string, string[]>;
+}
+
 @Component({
   selector: 'app-instruments-page',
   imports: [FormsModule, DatePipe, DecimalPipe],
@@ -17,7 +23,7 @@ export class InstrumentsPageComponent {
   protected readonly assetTypes = ['stock', 'etf', 'crypto', 'forex', 'index'];
 
   protected readonly instruments = signal<Instrument[]>([]);
-  protected readonly quotes = signal<Record<string, Quote>>({});
+  protected readonly quotes = signal<Partial<Record<string, Quote>>>({});
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -53,7 +59,7 @@ export class InstrumentsPageComponent {
   /** Intraday change once a quote arrived, otherwise close-over-close from the DB. */
   protected changeOf(instrument: Instrument): number | null {
     const quote = this.quotes()[instrument.id];
-    if (quote && quote.previousClose) {
+    if (quote?.previousClose) {
       return ((quote.price - quote.previousClose) / quote.previousClose) * 100;
     }
     return instrument.changePercent;
@@ -90,8 +96,9 @@ export class InstrumentsPageComponent {
   private refreshQuotes(instruments: Instrument[]): void {
     for (const instrument of instruments) {
       this.instrumentsService.getQuote(instrument.id).subscribe({
-        next: (quote) =>
-          this.quotes.update((existing) => ({ ...existing, [instrument.id]: quote })),
+        next: (quote) => {
+          this.quotes.update((existing) => ({ ...existing, [instrument.id]: quote }));
+        },
         // Quotes are best-effort decoration; stored closes remain on screen.
         error: () => undefined,
       });
@@ -99,12 +106,14 @@ export class InstrumentsPageComponent {
   }
 
   private messageFrom(err: HttpErrorResponse): string {
+    const problem = err.error as Problem | null;
+
     if (err.status === 409) {
-      return err.error?.detail ?? 'instrument is already on the list';
+      return problem?.detail ?? 'instrument is already on the list';
     }
-    if (err.status === 400 && err.error?.errors) {
-      return Object.values<string[]>(err.error.errors).flat().join(' ');
+    if (err.status === 400 && problem?.errors) {
+      return Object.values(problem.errors).flat().join(' ');
     }
-    return `request failed (${err.status || 'network error'})`;
+    return `request failed (${err.status ? String(err.status) : 'network error'})`;
   }
 }

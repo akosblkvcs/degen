@@ -5,7 +5,7 @@ from typing import Annotated, cast
 import pandas as pd
 import yfinance as yf
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 app = FastAPI(title="degen marketdata")
 
@@ -13,10 +13,14 @@ ALLOWED_INTERVALS = {"1d", "1wk", "1mo"}
 
 
 class Health(BaseModel):
+    """The service's liveness answer."""
+
     status: str
 
 
 class Candle(BaseModel):
+    """One price bar: open, high, low, close and volume."""
+
     ts: datetime
     open: float
     high: float
@@ -26,20 +30,25 @@ class Candle(BaseModel):
 
 
 class CandlesResponse(BaseModel):
+    """A symbol's price bars at one interval."""
+
     symbol: str
     interval: str
     candles: list[Candle]
 
 
 class QuoteResponse(BaseModel):
+    """A symbol's latest price and its previous close."""
+
     symbol: str
     price: float
-    previousClose: float | None
+    previous_close: float | None = Field(serialization_alias="previousClose")
     currency: str | None
 
 
 @app.get("/healthz")
 def health() -> Health:
+    """Report that the service is up."""
     return Health(status="ok")
 
 
@@ -49,6 +58,7 @@ def candles(
     start: Annotated[date, Query(description="inclusive first day, ISO-8601")],
     interval: str = "1d",
 ) -> CandlesResponse:
+    """A symbol's price bars from a start day, daily, weekly or monthly."""
     if interval not in ALLOWED_INTERVALS:
         raise HTTPException(422, f"interval must be one of {sorted(ALLOWED_INTERVALS)}")
 
@@ -68,7 +78,7 @@ def candles(
 
     rows: list[Candle] = []
     for raw_ts, row in frame.iterrows():
-        ts = cast(pd.Timestamp, raw_ts)
+        ts = cast("pd.Timestamp", raw_ts)
         volume = row["Volume"]
         rows.append(
             Candle(
@@ -85,6 +95,7 @@ def candles(
 
 @app.get("/quote")
 def quote(symbol: str) -> QuoteResponse:
+    """A symbol's latest price."""
     try:
         info = yf.Ticker(symbol).fast_info
         price = info.last_price
@@ -101,7 +112,7 @@ def quote(symbol: str) -> QuoteResponse:
     return QuoteResponse(
         symbol=symbol.upper(),
         price=float(price),
-        previousClose=(
+        previous_close=(
             float(previous_close)
             if previous_close is not None and math.isfinite(previous_close)
             else None

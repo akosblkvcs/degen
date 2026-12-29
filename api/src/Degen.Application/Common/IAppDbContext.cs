@@ -11,7 +11,5 @@ public interface IAppDbContext
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
-    Task<IAppDbTransaction> BeginTransactionAsync(
-        CancellationToken cancellationToken = default
-    );
+    Task<IAppDbTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
 }

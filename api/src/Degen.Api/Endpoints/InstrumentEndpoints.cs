@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Degen.Api.Endpoints;
 
-public static class InstrumentEndpoints
+internal static class InstrumentEndpoints
 {
     // Route names double as OpenAPI operationIds, so they are part of the public
     // contract that generated clients derive method names from.
@@ -16,19 +16,14 @@ public static class InstrumentEndpoints
         public const string Add = "AddInstrument";
     }
 
-    public static IEndpointRouteBuilder MapInstrumentEndpoints(
-        this IEndpointRouteBuilder routes
-    )
+    public static IEndpointRouteBuilder MapInstrumentEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/instruments");
 
         group.MapGet("/", GetAll).WithName(RouteNames.List);
         group.MapGet("/{id:guid}", GetById).WithName(RouteNames.Get);
         group.MapGet("/{id:guid}/quote", GetQuote).WithName(RouteNames.Quote);
-        group
-            .MapPost("/", Create)
-            .WithName(RouteNames.Add)
-            .WithValidation<AddInstrumentCommand>();
+        group.MapPost("/", Create).WithName(RouteNames.Add).WithValidation<AddInstrumentCommand>();
 
         return routes;
     }
@@ -36,16 +31,14 @@ public static class InstrumentEndpoints
     private static async Task<Ok<IReadOnlyList<ListInstrumentsItem>>> GetAll(
         ListInstrumentsHandler handler,
         CancellationToken cancellationToken
-    ) => TypedResults.Ok(await handler.HandleAsync(cancellationToken));
+    ) => TypedResults.Ok(await handler.HandleAsync(cancellationToken).ConfigureAwait(false));
 
-    private static async Task<
-        Results<Ok<GetInstrumentResponse>, ProblemHttpResult>
-    > GetById(
+    private static async Task<Results<Ok<GetInstrumentResponse>, ProblemHttpResult>> GetById(
         Guid id,
         GetInstrumentHandler handler,
         CancellationToken cancellationToken
     ) =>
-        await handler.HandleAsync(id, cancellationToken) is { } instrument
+        await handler.HandleAsync(id, cancellationToken).ConfigureAwait(false) is { } instrument
             ? TypedResults.Ok(instrument)
             : NotFound("Instrument not found.");
 
@@ -54,7 +47,7 @@ public static class InstrumentEndpoints
         GetQuoteHandler handler,
         CancellationToken cancellationToken
     ) =>
-        await handler.HandleAsync(id, cancellationToken) switch
+        await handler.HandleAsync(id, cancellationToken).ConfigureAwait(false) switch
         {
             GetQuoteResult.Success(var quote) => TypedResults.Ok(quote),
             GetQuoteResult.QuoteUnavailable(var symbol) => NotFound(
@@ -64,17 +57,13 @@ public static class InstrumentEndpoints
         };
 
     private static async Task<
-        Results<
-            CreatedAtRoute<AddInstrumentResponse>,
-            ProblemHttpResult,
-            ValidationProblem
-        >
+        Results<CreatedAtRoute<AddInstrumentResponse>, ProblemHttpResult, ValidationProblem>
     > Create(
         AddInstrumentCommand command,
         AddInstrumentHandler handler,
         CancellationToken cancellationToken
     ) =>
-        await handler.HandleAsync(command, cancellationToken) switch
+        await handler.HandleAsync(command, cancellationToken).ConfigureAwait(false) switch
         {
             AddInstrumentResult.Success(var instrument) => Created(instrument),
             AddInstrumentResult.Duplicate(var symbol) => Conflict(
@@ -88,12 +77,7 @@ public static class InstrumentEndpoints
 
     private static CreatedAtRoute<AddInstrumentResponse> Created(
         AddInstrumentResponse instrument
-    ) =>
-        TypedResults.CreatedAtRoute(
-            instrument,
-            RouteNames.Get,
-            new { id = instrument.Id }
-        );
+    ) => TypedResults.CreatedAtRoute(instrument, RouteNames.Get, new { id = instrument.Id });
 
     private static ProblemHttpResult NotFound(string detail) =>
         TypedResults.Problem(detail, statusCode: StatusCodes.Status404NotFound);
@@ -102,7 +86,5 @@ public static class InstrumentEndpoints
         TypedResults.Problem(detail, statusCode: StatusCodes.Status409Conflict);
 
     private static ValidationProblem InvalidSymbol(string message) =>
-        TypedResults.ValidationProblem(
-            new Dictionary<string, string[]> { ["symbol"] = [message] }
-        );
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["symbol"] = [message] });
 }

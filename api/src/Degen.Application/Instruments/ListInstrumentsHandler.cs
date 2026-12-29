@@ -20,13 +20,8 @@ public class ListInstrumentsHandler(IAppDbContext db)
         return await db
             .Instruments.AsNoTracking()
             .OrderBy(i => i.Symbol)
-            .Select(i => new ListInstrumentsItem(
-                i.Id,
-                i.Symbol,
-                i.Name,
-                i.AssetType,
-                i.CreatedAt
-            ))
-            .ToListAsync(cancellationToken);
+            .Select(i => new ListInstrumentsItem(i.Id, i.Symbol, i.Name, i.AssetType, i.CreatedAt))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 }

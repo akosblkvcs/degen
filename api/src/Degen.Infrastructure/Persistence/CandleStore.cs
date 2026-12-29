@@ -27,6 +27,8 @@ public sealed class CandleStore(AppDbContext db) : ICandleStore
         CancellationToken cancellationToken = default
     )
     {
+        ArgumentNullException.ThrowIfNull(candles);
+
         if (candles.Count == 0)
         {
             return;
@@ -62,6 +64,8 @@ public sealed class CandleStore(AppDbContext db) : ICandleStore
             },
         ];
 
-        await db.Database.ExecuteSqlRawAsync(Sql, parameters, cancellationToken);
+        await db
+            .Database.ExecuteSqlRawAsync(Sql, parameters, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

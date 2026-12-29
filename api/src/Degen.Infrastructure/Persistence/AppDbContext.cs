@@ -15,15 +15,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public async Task<IAppDbTransaction> BeginTransactionAsync(
         CancellationToken cancellationToken = default
-    ) => new AppDbTransaction(await Database.BeginTransactionAsync(cancellationToken));
+    ) =>
+        new AppDbTransaction(
+            await Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+        );
 
-    public override async Task<int> SaveChangesAsync(
-        CancellationToken cancellationToken = default
-    )
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            return await base.SaveChangesAsync(cancellationToken);
+            return await base.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (DbUpdateException ex)
             when (ex.InnerException
@@ -36,6 +37,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
         modelBuilder.Entity<Instrument>(instrument =>
         {
             instrument.Property(i => i.Symbol).HasMaxLength(32);
