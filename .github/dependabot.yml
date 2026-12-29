@@ -10,6 +10,10 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+    ignore:
+      - dependency-name: Microsoft.OpenApi
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: uv
     directory: /marketdata
@@ -30,6 +34,11 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
 
   - package-ecosystem: github-actions
     directory: /
